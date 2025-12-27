@@ -1,6 +1,7 @@
 import { useStore } from "@/lib/store";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { deliveriesAPI, messagesAPI } from "@/lib/api";
+import { supabase } from "@/lib/supabase";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -8,17 +9,18 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { MessageSquare, Send, CheckCircle, Navigation } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { format } from "date-fns";
+import type { RealtimeChannel } from "@supabase/supabase-js";
 
 export default function ActiveJobs() {
   const { currentUser } = useStore();
   const [msgInput, setMsgInput] = useState("");
   const queryClient = useQueryClient();
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [channel, setChannel] = useState<RealtimeChannel | null>(null);
 
   const { data: deliveries = [] } = useQuery({
     queryKey: ["deliveries"],
     queryFn: deliveriesAPI.list,
-    refetchInterval: 5000, // Poll every 5s for updates
   });
 
   // Get active job (claimed or in_progress)
@@ -31,8 +33,60 @@ export default function ActiveJobs() {
     queryKey: ["messages", activeJob?.id],
     queryFn: () => messagesAPI.list(activeJob!.id),
     enabled: !!activeJob,
-    refetchInterval: 3000, // Poll for new messages
   });
+
+  // Realtime subscription for messages
+  useEffect(() => {
+    if (!activeJob) return;
+
+    const messageChannel = supabase
+      .channel(`messages:${activeJob.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'messages',
+          filter: `delivery_id=eq.${activeJob.id}`,
+        },
+        () => {
+          // Invalidate messages query to refetch
+          queryClient.invalidateQueries({ queryKey: ["messages", activeJob.id] });
+        }
+      )
+      .subscribe();
+
+    setChannel(messageChannel);
+
+    return () => {
+      messageChannel.unsubscribe();
+    };
+  }, [activeJob?.id, queryClient]);
+
+  // Realtime subscription for delivery status changes
+  useEffect(() => {
+    if (!activeJob) return;
+
+    const deliveryChannel = supabase
+      .channel(`delivery:${activeJob.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'deliveries',
+          filter: `id=eq.${activeJob.id}`,
+        },
+        () => {
+          queryClient.invalidateQueries({ queryKey: ["deliveries"] });
+        }
+      )
+      .subscribe();
+
+    return () => {
+      deliveryChannel.unsubscribe();
+    };
+  }, [activeJob?.id, queryClient]);
 
   const sendMutation = useMutation({
     mutationFn: (content: string) => messagesAPI.send(activeJob!.id, content),
@@ -123,7 +177,7 @@ export default function ActiveJobs() {
         </Card>
       </div>
 
-      {/* Chat Column */}
+      {/* Chat Column - Unlocked only after claimed */}
       <Card className="flex flex-col h-full border-border/50">
         <div className="p-4 border-b border-border bg-secondary/20 flex items-center gap-2">
           <MessageSquare className="h-5 w-5 text-primary" />

@@ -1,94 +1,168 @@
-# SwapRunn - Automotive Logistics Platform
+# SwapRunn - Supabase Edition
 
-A production-ready, iOS-first React + TypeScript application for dealer-to-driver vehicle transfers with real-time messaging and atomic job claiming.
+A production-ready, iOS-first automotive logistics platform built with React, TypeScript, and Supabase. Features strict Row Level Security (RLS), atomic job claiming, real-time chat, and Edge Functions for all critical operations.
 
-## 🎯 Project Overview
+## 🎯 Overview
 
-SwapRunn is a secure, full-stack logistics platform designed for automotive dealerships and independent drivers. It enforces strict security boundaries via Row Level Security (RLS), implements atomic delivery claiming to prevent race conditions, and is architected for eventual iOS deployment via Capacitor.
+SwapRunn connects automotive dealerships with professional drivers for vehicle transfers. Built with security-first architecture using Supabase's RLS policies, Edge Functions, and Realtime subscriptions.
 
 ### Key Features
 
-- **Role-Based Access Control**: Three user types (Salesperson, Driver, Dealer Admin) with database-level isolation
-- **Atomic Job Claiming**: Prevents double-booking through PostgreSQL WHERE clauses
-- **Real-Time Updates**: Polling-based live chat and delivery status updates
-- **Dealership Isolation**: All data scoped to dealerships at the database level
-- **Dark Automotive Theme**: Professional black/red aesthetic optimized for mobile
+- **Supabase Authentication**: Email/password auth with JWT tokens
+- **Strict RLS Policies**: Database-level security for all tables
+- **Atomic Job Claiming**: Race-condition-free delivery claims via Edge Functions
+- **Real-Time Updates**: Supabase Realtime for delivery status and chat messages
+- **Edge Functions**: All critical operations (create, claim, notifications) server-side only
+- **Dark Automotive Theme**: Professional black/red aesthetic
+- **iOS Ready**: Capacitor configuration for App Store deployment
 
 ## 📋 Phase-Based Architecture
 
-This project was built in **4 strictly gated phases** as requested:
+### ✅ Phase 1: Database & Security
 
-### Phase 1 — Database & Security ✅
-- **Tables**: dealerships, users, deliveries, messages, device_tokens
-- **RLS Policies**: Single-dealership membership enforcement, dealership isolation
-- **Security**: Never trust client-provided role or dealership IDs
-- **Schema**: See `docs/PHASE_1_SCHEMA.sql`
+**Tables**:
+- `dealerships` - Dealership organizations
+- `users` - Extends Supabase auth.users with role and dealership
+- `deliveries` - Vehicle transfer jobs with status enum
+- `messages` - 1:1 chat between dealer and driver
+- `device_tokens` - Push notification tokens
 
-### Phase 2 — Backend Logic (Edge Functions) ✅
-- **Edge Functions**: Documented in `docs/edge-functions/`
-  - `create_delivery.ts`: Dealer creates job, notifies drivers
-  - `claim_delivery.ts`: **Atomic** claim via `WHERE status='open'`
-  - `send_chat_push.ts`: APNs notifications (server-side only)
-- **Authority**: ALL critical actions and push notifications handled server-side
-- **See**: `docs/PHASE_2_README.md`
+**RLS Policies**:
+- Single dealership membership enforcement
+- Dealership isolation (dealers see only their deliveries)
+- Drivers see open marketplace + claimed jobs
+- Chat unlocked only after delivery claimed
+- Never trust client-provided role/dealership IDs
 
-### Phase 3 — Frontend UI & Realtime ✅
-- **Screens**: Login, Create Delivery, Driver Job Feed, Accept Job, 1:1 Chat
-- **Realtime**: Polling-based subscriptions (3-5s intervals)
-- **Chat**: Unlocked ONLY after delivery is claimed (enforced by backend)
-- **Tech**: React + TypeScript, Wouter routing, TanStack Query
+**Migration**: `supabase/migrations/20241227000001_initial_schema.sql`
 
-### Phase 4 — iOS & App Store Hardening ✅
-- **Config**: `capacitor.config.ts` with bundle ID placeholder
-- **Permissions**: Minimal (Location, Camera for future features)
-- **Push**: Requested post-login (not on launch)
-- **TestFlight Ready**: See `docs/PHASE_4_IOS.md`
+### ✅ Phase 2: Edge Functions
+
+**Functions** (in `supabase/functions/`):
+
+1. **create_delivery**: Dealer creates job, notifies all drivers
+2. **claim_delivery**: **ATOMIC** claim via `WHERE status='open'`
+3. **send_chat_push**: APNs notifications (server-side only)
+
+All push notifications originate from Edge Functions.
+
+### ✅ Phase 3: Frontend with Realtime
+
+**Screens**:
+- Login/Signup (Supabase Auth)
+- Dealer Dashboard (view all deliveries)
+- Create Delivery (calls Edge Function)
+- Driver Job Feed (marketplace)
+- Active Job + Chat (Realtime subscriptions)
+
+**Realtime Subscriptions**:
+- Delivery status changes
+- New chat messages
+- Automatic UI updates
+
+### ✅ Phase 4: iOS & App Store
+
+- Capacitor config with bundle ID
+- Push notification permissions
+- TestFlight-ready setup
+- App Store hardening checklist
 
 ## 🚀 Quick Start
 
 ### Prerequisites
-- Node.js 20+
-- PostgreSQL database (provided by Replit)
 
-### Installation
+- Node.js 20+
+- Supabase account (free tier works)
+- Supabase CLI (for migrations and Edge Functions)
+
+### 1. Install Dependencies
 
 ```bash
-# Install dependencies
 npm install
+```
 
-# Push database schema
-npm run db:push
+### 2. Set up Supabase Project
 
-# Seed test data (optional)
-psql $DATABASE_URL -c "
-INSERT INTO dealerships (id, name, address) VALUES 
-  ('d1', 'Prestige Motors', '123 Luxury Lane, Beverly Hills, CA'),
-  ('d2', 'AutoHub Central', '456 Main St, Los Angeles, CA')
-ON CONFLICT DO NOTHING;
-"
+```bash
+# Install Supabase CLI
+npm install -g supabase
 
-# Start development server
+# Login to Supabase
+supabase login
+
+# Link to your project
+supabase link --project-ref YOUR_PROJECT_REF
+
+# Push database schema and RLS policies
+supabase db push
+
+# Deploy Edge Functions
+supabase functions deploy claim_delivery
+supabase functions deploy create_delivery
+supabase functions deploy send_chat_push
+```
+
+### 3. Configure Environment
+
+The following environment variables are already set in Replit:
+
+```env
+VITE_SUPABASE_URL=https://gixzlhwwbspfoatdhqck.supabase.co
+VITE_SUPABASE_ANON_KEY=eyJhbGc...
+```
+
+For local development, create `.env`:
+
+```env
+VITE_SUPABASE_URL=your_project_url
+VITE_SUPABASE_ANON_KEY=your_anon_key
+```
+
+### 4. Run Development Server
+
+```bash
 npm run dev
 ```
 
-The app will be available at `http://localhost:5000`
+Visit `http://localhost:5000`
 
-### First Time Setup
+## 📖 Usage Guide
 
-1. **Create a Dealer Account**:
-   - Email: `dealer@swaprunn.com`
-   - Password: `password`
-   - This will auto-register and assign to dealership 'd1'
+### Creating an Account
 
-2. **Create a Driver Account** (in new browser/incognito):
-   - Email: `driver@swaprunn.com`
-   - Password: `password`
+1. Click "Need an account? Sign up"
+2. Choose your role:
+   - **Dealer/Salesperson**: Can create deliveries
+   - **Dealer Admin**: Full dealership access
+   - **Independent Driver**: Can claim jobs
+3. Select dealership (for dealer roles)
+4. Complete sign up
 
-3. **Test Workflow**:
-   - As Dealer: Create a delivery
-   - As Driver: Claim the delivery from Job Feed
-   - Test 1:1 chat (unlocks after claim)
-   - As Driver: Complete the delivery
+**Test Accounts**:
+```
+Dealer: dealer@swaprunn.com / password123
+Driver: driver@swaprunn.com / password123
+```
+
+### Dealer Workflow
+
+1. **Sign In** → Navigate to Dashboard
+2. **Create Delivery**: Click "New Delivery"
+   - Enter vehicle info (e.g., "2024 Porsche 911 GT3")
+   - Set pickup/dropoff addresses
+   - Add special notes
+3. **Track Status**: See delivery progress in dashboard
+4. **Chat**: Message driver after job is claimed
+
+### Driver Workflow
+
+1. **Sign In** → View Job Feed
+2. **Browse Jobs**: See all available deliveries
+3. **Claim Job**: Click "Claim Job" (first driver wins)
+4. **Complete**: Navigate to "My Jobs"
+   - View pickup/dropoff details
+   - Chat with dealer
+   - Mark complete when done
 
 ## 🏗️ Architecture
 
@@ -96,275 +170,319 @@ The app will be available at `http://localhost:5000`
 
 **Frontend**:
 - React 19 + TypeScript
-- Wouter (lightweight routing)
+- Vite (build tool)
+- Wouter (routing)
 - TanStack Query (server state)
 - Zustand (client state)
-- Tailwind CSS v4 (dark theme)
+- Tailwind CSS v4
 - Radix UI components
 
-**Backend**:
-- Express.js
-- Drizzle ORM (PostgreSQL)
-- bcrypt (password hashing)
-- Express Session (auth)
-
-**Database**:
+**Backend (Supabase)**:
 - PostgreSQL with RLS
-- Atomic operations via Drizzle
+- Supabase Auth (JWT)
+- Edge Functions (Deno)
+- Realtime (WebSockets)
 
-### Folder Structure
+### Security Model
 
-```
-swaprunn/
-├── client/               # Frontend React app
-│   ├── src/
-│   │   ├── components/   # Reusable UI components
-│   │   ├── lib/          # API client, types, store
-│   │   ├── pages/        # Route components
-│   │   └── App.tsx       # Root component
-│   └── index.html        # HTML template
-├── server/               # Backend Express server
-│   ├── index.ts          # Server entry point
-│   ├── routes.ts         # API endpoints
-│   └── storage.ts        # Database layer
-├── shared/               # Shared types & schema
-│   └── schema.ts         # Drizzle schema + Zod validators
-├── docs/                 # Documentation
-│   ├── PHASE_1_SCHEMA.sql
-│   ├── PHASE_2_README.md
-│   ├── PHASE_4_IOS.md
-│   └── edge-functions/   # Supabase Edge Function templates
-└── capacitor.config.ts   # iOS/Android config
+#### Database-Level (RLS)
+
+```sql
+-- Example: Drivers can only see open jobs + their claimed jobs
+CREATE POLICY "Drivers view marketplace"
+ON deliveries FOR SELECT
+USING (
+  is_driver() AND (
+    status = 'open' OR 
+    claimed_by_driver_id = auth.uid()
+  )
+);
 ```
 
-## 🔐 Security Model
+#### Edge Function Authority
 
-### Database-Level Isolation
-
-1. **Users**: Must belong to exactly one dealership (enforced via CHECK constraint)
-2. **Deliveries**: Visible only to origin dealership + claimed driver
-3. **Messages**: Accessible only by delivery participants
-4. **Device Tokens**: User can only manage their own
-
-### API Authorization
-
-All routes verify:
-- User is authenticated (session)
-- User has permission to access resource (dealership_id or claimed_by_driver_id)
-- Never trust client-provided role or dealership_id
-
-### Atomic Operations
-
-**Claim Delivery**:
 ```typescript
-UPDATE deliveries
-SET status = 'claimed', claimed_by_driver_id = ?
-WHERE id = ? AND status = 'open'  // CRITICAL: Atomic guard
+// Atomic claim - prevents race conditions
+const { data } = await supabase
+  .from('deliveries')
+  .update({ status: 'claimed', claimed_by_driver_id: user.id })
+  .eq('id', delivery_id)
+  .eq('status', 'open') // CRITICAL: Only update if still open
+  .single();
 ```
 
-If two drivers claim simultaneously, only ONE will succeed (the other gets 0 rows affected).
+## 🔐 RLS Policy Reference
 
-## 📡 API Endpoints
+| Table | Policy | Description |
+|-------|--------|-------------|
+| `dealerships` | View own dealership | Users see only their dealership |
+| `users` | View colleagues | See users in same dealership |
+| `deliveries` | Dealer view own | Dealers see their dealership's jobs |
+| `deliveries` | Driver marketplace | Drivers see open + claimed jobs |
+| `messages` | Participants only | Only dealer + driver can see chat |
+| `device_tokens` | Own tokens only | Users manage their own devices |
 
-### Authentication
-- `POST /api/auth/register` - Create new user
-- `POST /api/auth/login` - Sign in
-- `GET /api/auth/me` - Get current user
-- `POST /api/auth/logout` - Sign out
+## 📡 API (Edge Functions)
 
-### Deliveries
-- `GET /api/deliveries` - List (role-filtered)
-- `GET /api/deliveries/:id` - Get single delivery
-- `POST /api/deliveries` - Create (dealer only)
-- `POST /api/deliveries/:id/claim` - Claim job (driver only, **atomic**)
-- `PATCH /api/deliveries/:id/status` - Update status
+### Create Delivery
 
-### Messages
-- `GET /api/deliveries/:id/messages` - List messages
-- `POST /api/deliveries/:id/messages` - Send message
+```typescript
+const { data, error } = await supabase.functions.invoke('create_delivery', {
+  body: {
+    pickup_address: "123 Main St",
+    dropoff_address: "456 Oak Ave",
+    vehicle_info: "2024 BMW X5",
+    notes: "Gate code: 1234"
+  }
+});
+```
 
-## 🎨 Design System
+### Claim Delivery (Atomic)
 
-### Colors
-- **Background**: Very dark gray (#0d0d0d)
-- **Primary (Red)**: #dc2626
-- **Text**: Light gray (#f2f2f2)
-- **Cards**: Dark gray (#171717)
+```typescript
+const { data, error } = await supabase.functions.invoke('claim_delivery', {
+  body: { delivery_id: "uuid" }
+});
+```
 
-### Typography
-- **Display**: Rajdhani (headings, technical)
-- **Body**: Inter (UI text)
+Response:
+- `success: true` → Claim successful
+- `success: false, error: "Delivery already claimed"` → Too late
 
-### Responsive
-- Mobile-first design
-- Bottom nav on mobile
-- Sidebar on desktop
+### Send Chat Push
+
+```typescript
+const { data, error } = await supabase.functions.invoke('send_chat_push', {
+  body: { message_id: "uuid" }
+});
+```
+
+## 🔄 Realtime Subscriptions
+
+### Listen for Delivery Updates
+
+```typescript
+const channel = supabase
+  .channel(`delivery:${deliveryId}`)
+  .on('postgres_changes', {
+    event: 'UPDATE',
+    schema: 'public',
+    table: 'deliveries',
+    filter: `id=eq.${deliveryId}`
+  }, (payload) => {
+    console.log('Delivery updated:', payload.new);
+  })
+  .subscribe();
+```
+
+### Listen for New Messages
+
+```typescript
+const channel = supabase
+  .channel(`messages:${deliveryId}`)
+  .on('postgres_changes', {
+    event: 'INSERT',
+    schema: 'public',
+    table: 'messages',
+    filter: `delivery_id=eq.${deliveryId}`
+  }, (payload) => {
+    console.log('New message:', payload.new);
+  })
+  .subscribe();
+```
 
 ## 📱 iOS Deployment
 
-### Capacitor Setup
+### 1. Install Capacitor
 
 ```bash
-# Install Capacitor
 npm install @capacitor/core @capacitor/cli @capacitor/ios
-
-# Initialize iOS project
+npx cap init
 npx cap add ios
-
-# Sync web assets
-npx cap sync
 ```
 
-### Xcode Configuration
+### 2. Configure iOS
+
+Edit `capacitor.config.ts`:
+
+```typescript
+const config: CapacitorConfig = {
+  appId: 'com.swaprunn.app',
+  appName: 'SwapRunn',
+  webDir: 'dist',
+  server: {
+    url: 'https://gixzlhwwbspfoatdhqck.supabase.co',
+    cleartext: true
+  }
+};
+```
+
+### 3. Build and Sync
+
+```bash
+npm run build
+npx cap sync ios
+npx cap open ios
+```
+
+### 4. Xcode Setup
 
 1. Open `ios/App/App.xcworkspace`
 2. Set Bundle ID: `com.swaprunn.app`
 3. Enable Capabilities:
    - Push Notifications
-   - Background Modes > Remote notifications
-4. Add Privacy Descriptions in Info.plist:
-   - Location When In Use: "SwapRunn needs your location to verify pickup and dropoff events."
-   - Camera: "SwapRunn needs camera access to scan VIN barcodes and capture vehicle condition photos."
+   - Background Modes → Remote notifications
+4. Add `Info.plist` entries:
+   - Location When In Use: "SwapRunn verifies pickup and dropoff locations"
+   - Camera: "SwapRunn scans VIN barcodes"
 
-### TestFlight
+### 5. TestFlight
 
-1. Archive build in Xcode
+1. Archive build (Product → Archive)
 2. Upload to App Store Connect
-3. Add TestFlight testers
-4. Provide demo credentials: `driver@swaprunn.com` / `password`
+3. Add internal testers
+4. Provide demo credentials in review notes
 
-See `docs/PHASE_4_IOS.md` for complete checklist.
+## 🧪 Phase-Gated Validation
 
-## 🧪 Testing Workflow
+### Phase 1: Database & Security
 
-### Manual Testing Checklist
+**Validation Steps**:
 
-**Dealer Flow**:
-- [ ] Register as dealer
-- [ ] Create delivery with pickup/dropoff/vehicle info
-- [ ] See delivery in dashboard with "open" status
-- [ ] Receive message from driver after claim
-- [ ] See delivery status change to "claimed" → "completed"
+```sql
+-- 1. Verify tables exist
+SELECT table_name FROM information_schema.tables 
+WHERE table_schema = 'public';
 
-**Driver Flow**:
-- [ ] Register as driver
-- [ ] See open deliveries in Job Feed
-- [ ] Claim a delivery
-- [ ] Verify atomic claim (try claiming same job from 2 browsers)
-- [ ] Access 1:1 chat (should unlock after claim)
-- [ ] Send message to dealer
-- [ ] Complete delivery
+-- 2. Check RLS is enabled
+SELECT tablename, rowsecurity FROM pg_tables 
+WHERE schemaname = 'public';
 
-**Security**:
-- [ ] Driver cannot see dealer-only deliveries
-- [ ] Dealer cannot claim jobs
-- [ ] Chat locked until delivery claimed
-- [ ] Cannot access other dealership's deliveries
+-- 3. Test dealership isolation
+-- As dealer user A, try to see dealer B's deliveries (should fail)
+
+-- 4. Test atomic claim
+-- Have 2 drivers claim same delivery simultaneously (one should fail)
+```
+
+✅ **Pass Criteria**: All tables present, RLS enabled, policies enforce isolation
+
+### Phase 2: Edge Functions
+
+**Validation Steps**:
+
+```bash
+# 1. Deploy functions
+supabase functions deploy claim_delivery
+supabase functions deploy create_delivery
+
+# 2. Test create_delivery
+curl -X POST https://YOUR_PROJECT.supabase.co/functions/v1/create_delivery \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -d '{"pickup_address":"Test", "dropoff_address":"Test", "vehicle_info":"Test Car"}'
+
+# 3. Test atomic claim (race condition)
+# Run 2 simultaneous claims - only one should succeed
+```
+
+✅ **Pass Criteria**: Edge Functions deploy, atomic claim prevents double-booking
+
+### Phase 3: Frontend & Realtime
+
+**Validation Steps**:
+
+1. **Auth**: Sign up, sign in, sign out
+2. **Dealer Flow**:
+   - Create delivery
+   - See in dashboard
+   - Receive message from driver (after claim)
+3. **Driver Flow**:
+   - See open jobs
+   - Claim job
+   - Chat unlocks
+   - Complete delivery
+4. **Realtime**: Open 2 browsers, verify live updates
+
+✅ **Pass Criteria**: All workflows functional, Realtime updates work, chat locked until claim
+
+### Phase 4: iOS
+
+**Validation Steps**:
+
+1. Build compiles in Xcode
+2. App runs on simulator
+3. Push permission requested (not on launch)
+4. Camera/location permissions described
+5. No crashes or warnings
+
+✅ **Pass Criteria**: TestFlight build accepted, passes App Review guidelines
 
 ## 🚧 Known Limitations
 
-1. **No Supabase Integration**: Currently using Express + PostgreSQL. Supabase migration requires:
-   - Supabase project setup
-   - Edge Functions deployment
-   - Supabase Auth integration
-   - Realtime subscriptions (replace polling)
-
-2. **No Push Notifications**: APNs integration requires:
-   - Apple Developer account
+1. **Push Notifications**: APNs integration requires:
+   - Apple Developer account ($99/year)
    - APNs certificates
-   - Edge Function deployment
-   - Device token management
+   - Device tokens stored in `device_tokens` table
+   - Edge Function integration
 
-3. **No Real-Time**: Currently using polling (3-5s intervals). Future: Supabase Realtime or WebSockets
+2. **Geolocation**: Navigation buttons are placeholders
+   - Future: Google Maps API integration
+   - Route optimization for drivers
 
-4. **No Image Upload**: Vehicle photos/VIN scanning not implemented
+3. **Image Upload**: Vehicle photos not implemented
+   - Future: Supabase Storage for VIN scans, condition photos
 
-5. **No Geolocation**: Route navigation placeholders only
-
-## 📝 Environment Variables
-
-Required:
-```env
-DATABASE_URL=postgresql://...
-SESSION_SECRET=your-secret-key-here
-```
-
-Optional (for production):
-```env
-NODE_ENV=production
-PORT=5000
-```
+4. **Multi-Tenancy**: Currently single region
+   - Future: Multi-region Supabase deployment
 
 ## 🤝 Contributing
 
-This is a production-ready prototype. To extend:
+### Extending the Platform
 
-1. **Add Supabase**: Replace Express auth with Supabase Auth
-2. **Deploy Edge Functions**: Use `docs/edge-functions/` as templates
-3. **Add Real-Time**: Replace polling with Supabase subscriptions
-4. **Implement Push**: Deploy `send_chat_push.ts` with APNs credentials
-5. **Add Features**: VIN scanning, route optimization, multi-dealership, analytics
+**Add Photo Upload**:
+```typescript
+// 1. Create Supabase bucket
+supabase storage create-bucket delivery-photos
+
+// 2. Upload in frontend
+const { data, error } = await supabase.storage
+  .from('delivery-photos')
+  .upload(`${deliveryId}/photo.jpg`, file);
+```
+
+**Add Route Optimization**:
+```typescript
+// Use Google Maps Directions API
+const route = await fetch(
+  `https://maps.googleapis.com/maps/api/directions/json?...`
+);
+```
+
+**Add Driver Ratings**:
+```sql
+CREATE TABLE ratings (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  delivery_id UUID REFERENCES deliveries(id),
+  rating INTEGER CHECK (rating BETWEEN 1 AND 5),
+  feedback TEXT
+);
+```
 
 ## 📄 License
 
 MIT
 
-## 💡 Architecture Decisions
+## 💡 Best Practices Implemented
 
-### Why Express + PostgreSQL instead of Supabase?
-
-This prototype demonstrates the **backend logic and security model** that would be implemented in Supabase Edge Functions. The Express server serves as a reference implementation showing:
-
-- Atomic claim logic
-- RLS-equivalent authorization checks
-- Message filtering by participants
-- Role-based access control
-
-To migrate to Supabase:
-1. Deploy Edge Functions from `docs/edge-functions/`
-2. Implement RLS policies from `docs/PHASE_1_SCHEMA.sql`
-3. Replace Express routes with Supabase client calls
-4. Enable Realtime subscriptions
-
-### Why Polling instead of WebSockets?
-
-Simplicity for prototype. Production app should use:
-- Supabase Realtime for delivery status
-- Supabase Realtime for chat messages
-- Or WebSockets via Socket.io
-
-### Why Session-Based Auth?
-
-Demonstrates server-side auth pattern. Production should use:
-- Supabase Auth (JWT)
-- Refresh tokens
-- Secure cookie configuration
-
-## 🎯 User Quotes Implemented
-
-> "Correctness > speed. Safety > shortcuts."
-
-✅ Atomic delivery claiming prevents race conditions
-✅ Database-level security (RLS policies documented)
-✅ Never trust client-provided IDs
-
-> "ALL notifications sent from Edge Functions ONLY"
-
-✅ Edge Function templates in `docs/edge-functions/`
-✅ Backend-only message creation
-✅ Server-authoritative status updates
-
-> "Perform ATOMIC update ... WHERE status = 'open'"
-
-✅ Implemented in `server/storage.ts` → `claimDelivery()`
-✅ PostgreSQL ensures only one driver succeeds
-
-> "Chat unlocked ONLY after delivery is claimed"
-
-✅ Backend enforces participant-only access
-✅ Messages table references delivery_id
-✅ Frontend hides chat until status = 'claimed'
+✅ Never trust client-provided role or dealership IDs  
+✅ All critical actions via Edge Functions  
+✅ Atomic operations for race-condition prevention  
+✅ Real-time updates without polling  
+✅ Database-level security (RLS)  
+✅ JWT-based authentication  
+✅ Type-safe API calls  
+✅ Mobile-first responsive design  
 
 ---
 
-**Built with Replit** | **Ready for App Store** | **Production-Grade Architecture**
+**Built with Supabase** | **Ready for App Store** | **Production-Grade Security**

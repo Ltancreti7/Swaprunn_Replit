@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Truck } from "lucide-react";
 import { useLocation } from "wouter";
 import { useState } from "react";
@@ -14,24 +15,40 @@ export default function AuthPage() {
   const { setCurrentUser } = useStore();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
+  const [isLogin, setIsLogin] = useState(true);
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("password");
+  const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
-  const [role, setRole] = useState("salesperson");
+  const [role, setRole] = useState<string>("salesperson");
+  const [dealershipId, setDealershipId] = useState<string>("d1111111-1111-1111-1111-111111111111");
   const [isLoading, setIsLoading] = useState(false);
 
-  const handleLogin = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
     
     try {
-      const user = await authAPI.login(email, password);
-      setCurrentUser(user);
-      setLocation(user.role === 'driver' ? '/driver/feed' : '/dealer/dashboard');
+      if (isLogin) {
+        await authAPI.signIn(email, password);
+      } else {
+        await authAPI.signUp(
+          email,
+          password,
+          fullName,
+          role,
+          role !== 'driver' ? dealershipId : undefined
+        );
+      }
+
+      const user = await authAPI.getUser();
+      if (user) {
+        setCurrentUser(user);
+        setLocation(user.role === 'driver' ? '/driver/feed' : '/dealer/dashboard');
+      }
     } catch (error: any) {
       toast({
-        title: "Login Failed",
-        description: error.message || "Invalid credentials",
+        title: isLogin ? "Login Failed" : "Sign Up Failed",
+        description: error.message || "Please check your credentials",
         variant: "destructive",
       });
     } finally {
@@ -52,11 +69,28 @@ export default function AuthPage() {
 
         <Card className="border-border/50 bg-card/50 backdrop-blur-sm shadow-2xl">
           <CardHeader>
-            <CardTitle className="text-center">Welcome Back</CardTitle>
-            <CardDescription className="text-center">Sign in to continue</CardDescription>
+            <CardTitle className="text-center">{isLogin ? "Sign In" : "Create Account"}</CardTitle>
+            <CardDescription className="text-center">
+              {isLogin ? "Welcome back to SwapRunn" : "Join the SwapRunn network"}
+            </CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleLogin} className="space-y-4">
+            <form onSubmit={handleSubmit} className="space-y-4">
+              {!isLogin && (
+                <div className="space-y-2">
+                  <Label>Full Name</Label>
+                  <Input 
+                    type="text" 
+                    placeholder="John Doe" 
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    required
+                    className="bg-secondary/50 border-white/5"
+                    data-testid="input-fullname"
+                  />
+                </div>
+              )}
+
               <div className="space-y-2">
                 <Label>Email Address</Label>
                 <Input 
@@ -65,7 +99,7 @@ export default function AuthPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
-                  className="bg-secondary/50 border-white/5 focus:border-primary/50 transition-colors"
+                  className="bg-secondary/50 border-white/5"
                   data-testid="input-email"
                 />
               </div>
@@ -74,27 +108,67 @@ export default function AuthPage() {
                 <Label>Password</Label>
                 <Input 
                   type="password" 
-                  placeholder="Enter password" 
+                  placeholder={isLogin ? "Enter password" : "Create password (min 6 chars)"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  className="bg-secondary/50 border-white/5 focus:border-primary/50 transition-colors"
+                  minLength={6}
+                  className="bg-secondary/50 border-white/5"
                   data-testid="input-password"
                 />
               </div>
+
+              {!isLogin && (
+                <>
+                  <div className="space-y-2">
+                    <Label>Role</Label>
+                    <Select value={role} onValueChange={setRole}>
+                      <SelectTrigger className="bg-secondary/50 border-white/5">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="salesperson">Dealer / Salesperson</SelectItem>
+                        <SelectItem value="dealer_admin">Dealer Admin</SelectItem>
+                        <SelectItem value="driver">Independent Driver</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {role !== 'driver' && (
+                    <div className="space-y-2">
+                      <Label>Dealership</Label>
+                      <Select value={dealershipId} onValueChange={setDealershipId}>
+                        <SelectTrigger className="bg-secondary/50 border-white/5">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="d1111111-1111-1111-1111-111111111111">Prestige Motors</SelectItem>
+                          <SelectItem value="d2222222-2222-2222-2222-222222222222">AutoHub Central</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+                </>
+              )}
               
               <Button 
                 type="submit" 
                 className="w-full font-display font-bold tracking-wide text-lg h-12"
                 disabled={isLoading}
-                data-testid="button-login"
+                data-testid="button-submit"
               >
-                {isLoading ? "SIGNING IN..." : "SIGN IN"}
+                {isLoading ? "PROCESSING..." : isLogin ? "SIGN IN" : "CREATE ACCOUNT"}
               </Button>
 
-              <p className="text-xs text-center text-muted-foreground pt-4">
-                Demo: Use any email to test. First-time users will be auto-registered.
-              </p>
+              <div className="text-center pt-4">
+                <button
+                  type="button"
+                  onClick={() => setIsLogin(!isLogin)}
+                  className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  {isLogin ? "Need an account? Sign up" : "Already have an account? Sign in"}
+                </button>
+              </div>
             </form>
           </CardContent>
         </Card>

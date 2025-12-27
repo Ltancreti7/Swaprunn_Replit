@@ -45,3 +45,9 @@ waitForPort = 5000
 
 [agent]
 mockupState = "FULLSTACK"
+
+[userenv]
+
+[userenv.shared]
+VITE_SUPABASE_URL = "https://gixzlhwwbspfoatdhqck.supabase.co"
+VITE_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdpeHpsaHd3YnNwZm9hdGRocWNrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjY4NTc2OTAsImV4cCI6MjA4MjQzMzY5MH0.uPV2G5ECRePAbWRlYHlnxvUWlkYdf5XXuBOro6GfxI4"

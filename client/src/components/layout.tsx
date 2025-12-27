@@ -1,32 +1,45 @@
 import { useStore } from "@/lib/store";
 import { authAPI } from "@/lib/api";
+import { supabase } from "@/lib/supabase";
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Truck, PlusCircle, LayoutDashboard, LogOut } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   const { currentUser, setCurrentUser } = useStore();
   const [location, setLocation] = useLocation();
 
-  // Check auth status on mount
-  const { data: user } = useQuery({
-    queryKey: ["auth", "me"],
-    queryFn: authAPI.me,
-    retry: false,
-    staleTime: 5 * 60 * 1000, // 5 minutes
-  });
-
+  // Check auth status on mount and subscribe to auth changes
   useEffect(() => {
-    if (user && !currentUser) {
-      setCurrentUser(user);
-    }
-  }, [user, currentUser, setCurrentUser]);
+    // Get initial session
+    authAPI.getSession().then(session => {
+      if (session?.user) {
+        authAPI.getUser().then(user => {
+          if (user) setCurrentUser(user);
+        });
+      }
+    });
+
+    // Listen for auth state changes
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+      if (event === 'SIGNED_IN' && session?.user) {
+        const user = await authAPI.getUser();
+        if (user) setCurrentUser(user);
+      } else if (event === 'SIGNED_OUT') {
+        setCurrentUser(null);
+        setLocation("/");
+      }
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, [setCurrentUser, setLocation]);
 
   const handleLogout = async () => {
-    await authAPI.logout();
+    await authAPI.signOut();
     setCurrentUser(null);
     setLocation("/");
   };
