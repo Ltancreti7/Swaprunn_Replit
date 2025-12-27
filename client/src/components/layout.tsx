@@ -1,12 +1,35 @@
 import { useStore } from "@/lib/store";
+import { authAPI } from "@/lib/api";
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
-import { Truck, PlusCircle, LayoutDashboard, LogOut, MessageSquare } from "lucide-react";
+import { Truck, PlusCircle, LayoutDashboard, LogOut } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
 
 export default function Layout({ children }: { children: React.ReactNode }) {
-  const { currentUser, logout } = useStore();
-  const [location] = useLocation();
+  const { currentUser, setCurrentUser } = useStore();
+  const [location, setLocation] = useLocation();
+
+  // Check auth status on mount
+  const { data: user } = useQuery({
+    queryKey: ["auth", "me"],
+    queryFn: authAPI.me,
+    retry: false,
+    staleTime: 5 * 60 * 1000, // 5 minutes
+  });
+
+  useEffect(() => {
+    if (user && !currentUser) {
+      setCurrentUser(user);
+    }
+  }, [user, currentUser, setCurrentUser]);
+
+  const handleLogout = async () => {
+    await authAPI.logout();
+    setCurrentUser(null);
+    setLocation("/");
+  };
 
   if (!currentUser) return <>{children}</>;
 
@@ -41,10 +64,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         </nav>
 
         <div className="md:mt-auto flex items-center gap-4">
-          <Button variant="ghost" size="icon" onClick={() => logout()} className="text-muted-foreground hover:text-white">
+          <Button variant="ghost" size="icon" onClick={handleLogout} className="text-muted-foreground hover:text-white" data-testid="button-logout">
             <LogOut className="h-5 w-5" />
           </Button>
-          {/* Mobile Menu Toggle could go here */}
         </div>
       </aside>
 

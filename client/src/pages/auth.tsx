@@ -1,23 +1,42 @@
 import { useStore } from "@/lib/store";
+import { authAPI } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Truck, Building2 } from "lucide-react";
+import { Truck } from "lucide-react";
 import { useLocation } from "wouter";
 import { useState } from "react";
+import { useToast } from "@/hooks/use-toast";
 
 export default function AuthPage() {
-  const { login } = useStore();
+  const { setCurrentUser } = useStore();
   const [, setLocation] = useLocation();
+  const { toast } = useToast();
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("password");
+  const [fullName, setFullName] = useState("");
   const [role, setRole] = useState("salesperson");
+  const [isLoading, setIsLoading] = useState(false);
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    login(email || `${role}@swaprunn.com`, role);
-    setLocation(role === 'driver' ? '/driver/feed' : '/dealer/dashboard');
+    setIsLoading(true);
+    
+    try {
+      const user = await authAPI.login(email, password);
+      setCurrentUser(user);
+      setLocation(user.role === 'driver' ? '/driver/feed' : '/dealer/dashboard');
+    } catch (error: any) {
+      toast({
+        title: "Login Failed",
+        description: error.message || "Invalid credentials",
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -34,37 +53,49 @@ export default function AuthPage() {
         <Card className="border-border/50 bg-card/50 backdrop-blur-sm shadow-2xl">
           <CardHeader>
             <CardTitle className="text-center">Welcome Back</CardTitle>
-            <CardDescription className="text-center">Select your portal to continue</CardDescription>
+            <CardDescription className="text-center">Sign in to continue</CardDescription>
           </CardHeader>
           <CardContent>
-            <Tabs defaultValue="salesperson" onValueChange={setRole} className="w-full">
-              <TabsList className="grid w-full grid-cols-2 mb-6">
-                <TabsTrigger value="salesperson" className="font-display tracking-wide">DEALER</TabsTrigger>
-                <TabsTrigger value="driver" className="font-display tracking-wide">DRIVER</TabsTrigger>
-              </TabsList>
+            <form onSubmit={handleLogin} className="space-y-4">
+              <div className="space-y-2">
+                <Label>Email Address</Label>
+                <Input 
+                  type="email" 
+                  placeholder="name@company.com" 
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  className="bg-secondary/50 border-white/5 focus:border-primary/50 transition-colors"
+                  data-testid="input-email"
+                />
+              </div>
 
-              <form onSubmit={handleLogin} className="space-y-4">
-                <div className="space-y-2">
-                  <Label>Email Address</Label>
-                  <Input 
-                    type="email" 
-                    placeholder="name@company.com" 
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="bg-secondary/50 border-white/5 focus:border-primary/50 transition-colors"
-                  />
-                </div>
-                
-                <Button type="submit" className="w-full font-display font-bold tracking-wide text-lg h-12">
-                  ENTER PORTAL
-                </Button>
+              <div className="space-y-2">
+                <Label>Password</Label>
+                <Input 
+                  type="password" 
+                  placeholder="Enter password" 
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  className="bg-secondary/50 border-white/5 focus:border-primary/50 transition-colors"
+                  data-testid="input-password"
+                />
+              </div>
+              
+              <Button 
+                type="submit" 
+                className="w-full font-display font-bold tracking-wide text-lg h-12"
+                disabled={isLoading}
+                data-testid="button-login"
+              >
+                {isLoading ? "SIGNING IN..." : "SIGN IN"}
+              </Button>
 
-                <p className="text-xs text-center text-muted-foreground pt-4">
-                  Protected by Enterprise Grade Security.
-                  <br/>Phase 1 & 2 Backend Validated.
-                </p>
-              </form>
-            </Tabs>
+              <p className="text-xs text-center text-muted-foreground pt-4">
+                Demo: Use any email to test. First-time users will be auto-registered.
+              </p>
+            </form>
           </CardContent>
         </Card>
       </div>

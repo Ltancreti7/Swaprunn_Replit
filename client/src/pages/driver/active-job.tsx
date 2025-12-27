@@ -1,27 +1,65 @@
 import { useStore } from "@/lib/store";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { deliveriesAPI, messagesAPI } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { MessageSquare, Send, CheckCircle, Navigation } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { format } from "date-fns";
 
 export default function ActiveJobs() {
-  const { deliveries, currentUser, messages, sendMessage, completeDelivery } = useStore();
+  const { currentUser } = useStore();
   const [msgInput, setMsgInput] = useState("");
-  
+  const queryClient = useQueryClient();
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  const { data: deliveries = [] } = useQuery({
+    queryKey: ["deliveries"],
+    queryFn: deliveriesAPI.list,
+    refetchInterval: 5000, // Poll every 5s for updates
+  });
+
   // Get active job (claimed or in_progress)
   const activeJob = deliveries.find(d => 
-    d.claimed_by_driver_id === currentUser?.id && 
+    d.claimedByDriverId === currentUser?.id && 
     (d.status === 'claimed' || d.status === 'in_progress')
   );
+
+  const { data: messages = [] } = useQuery({
+    queryKey: ["messages", activeJob?.id],
+    queryFn: () => messagesAPI.list(activeJob!.id),
+    enabled: !!activeJob,
+    refetchInterval: 3000, // Poll for new messages
+  });
+
+  const sendMutation = useMutation({
+    mutationFn: (content: string) => messagesAPI.send(activeJob!.id, content),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["messages", activeJob?.id] });
+      setMsgInput("");
+    },
+  });
+
+  const completeMutation = useMutation({
+    mutationFn: (id: string) => deliveriesAPI.updateStatus(id, "completed"),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["deliveries"] });
+    },
+  });
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [messages]);
 
   if (!activeJob) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] text-center space-y-4">
         <div className="p-6 bg-secondary rounded-full opacity-20">
-           <CheckCircle className="h-12 w-12" />
+          <CheckCircle className="h-12 w-12" />
         </div>
         <h2 className="text-2xl font-display font-bold">No Active Jobs</h2>
         <p className="text-muted-foreground max-w-sm">Go to the Job Feed to claim a new delivery.</p>
@@ -29,13 +67,10 @@ export default function ActiveJobs() {
     );
   }
 
-  const jobMessages = messages.filter(m => m.delivery_id === activeJob.id);
-
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
     if (!msgInput.trim()) return;
-    sendMessage(activeJob.id, msgInput);
-    setMsgInput("");
+    sendMutation.mutate(msgInput);
   };
 
   return (
@@ -44,47 +79,46 @@ export default function ActiveJobs() {
       <div className="lg:col-span-2 space-y-6">
         <div>
           <h2 className="text-3xl font-display font-bold tracking-tight text-primary">ACTIVE DELIVERY</h2>
-          <p className="text-muted-foreground font-mono">ID: {activeJob.id.toUpperCase()}</p>
+          <p className="text-muted-foreground font-mono">ID: {activeJob.id.substring(0, 8).toUpperCase()}</p>
         </div>
 
         <Card className="border-primary/20 bg-card/50">
           <CardContent className="p-6 space-y-6">
-             <div className="flex items-center justify-between border-b border-border pb-4">
-               <div>
-                 <h3 className="text-2xl font-bold">{activeJob.vehicle_info}</h3>
-                 <p className="text-sm text-muted-foreground">Vehicle Transfer</p>
-               </div>
-               <div className="text-right">
-                 <p className="text-xl font-display font-bold text-primary">${activeJob.price}</p>
-               </div>
-             </div>
+            <div className="flex items-center justify-between border-b border-border pb-4">
+              <div>
+                <h3 className="text-2xl font-bold" data-testid="text-active-vehicle">{activeJob.vehicleInfo}</h3>
+                <p className="text-sm text-muted-foreground">Vehicle Transfer</p>
+              </div>
+            </div>
 
-             <div className="space-y-4">
-               <div className="p-4 bg-secondary/30 rounded-lg space-y-2">
-                 <span className="text-xs uppercase font-bold text-muted-foreground">Pickup Location</span>
-                 <div className="flex items-center justify-between">
-                    <p className="text-lg">{activeJob.pickup_address}</p>
-                    <Button size="icon" variant="ghost"><Navigation className="h-4 w-4" /></Button>
-                 </div>
-               </div>
-               
-               <div className="p-4 bg-secondary/30 rounded-lg space-y-2">
-                 <span className="text-xs uppercase font-bold text-muted-foreground">Dropoff Location</span>
-                 <div className="flex items-center justify-between">
-                    <p className="text-lg">{activeJob.dropoff_address}</p>
-                    <Button size="icon" variant="ghost"><Navigation className="h-4 w-4" /></Button>
-                 </div>
-               </div>
-             </div>
+            <div className="space-y-4">
+              <div className="p-4 bg-secondary/30 rounded-lg space-y-2">
+                <span className="text-xs uppercase font-bold text-muted-foreground">Pickup Location</span>
+                <div className="flex items-center justify-between">
+                  <p className="text-lg">{activeJob.pickupAddress}</p>
+                  <Button size="icon" variant="ghost"><Navigation className="h-4 w-4" /></Button>
+                </div>
+              </div>
+              
+              <div className="p-4 bg-secondary/30 rounded-lg space-y-2">
+                <span className="text-xs uppercase font-bold text-muted-foreground">Dropoff Location</span>
+                <div className="flex items-center justify-between">
+                  <p className="text-lg">{activeJob.dropoffAddress}</p>
+                  <Button size="icon" variant="ghost"><Navigation className="h-4 w-4" /></Button>
+                </div>
+              </div>
+            </div>
 
-             <div className="pt-4">
-               <Button 
-                 className="w-full h-14 text-xl font-display font-bold tracking-widest bg-green-600 hover:bg-green-700 text-white"
-                 onClick={() => completeDelivery(activeJob.id)}
-               >
-                 COMPLETE DELIVERY
-               </Button>
-             </div>
+            <div className="pt-4">
+              <Button 
+                className="w-full h-14 text-xl font-display font-bold tracking-widest bg-green-600 hover:bg-green-700 text-white"
+                onClick={() => completeMutation.mutate(activeJob.id)}
+                disabled={completeMutation.isPending}
+                data-testid="button-complete"
+              >
+                {completeMutation.isPending ? "COMPLETING..." : "COMPLETE DELIVERY"}
+              </Button>
+            </div>
           </CardContent>
         </Card>
       </div>
@@ -97,15 +131,15 @@ export default function ActiveJobs() {
         </div>
         
         <CardContent className="flex-1 p-0 relative">
-          <ScrollArea className="h-[calc(100vh-350px)] p-4">
+          <ScrollArea className="h-[calc(100vh-350px)] p-4" ref={scrollRef}>
             <div className="space-y-4">
-              {jobMessages.length === 0 && (
+              {messages.length === 0 && (
                 <p className="text-center text-sm text-muted-foreground py-8">Start the conversation...</p>
               )}
-              {jobMessages.map((m) => {
-                const isMe = m.sender_id === currentUser?.id;
+              {messages.map((m) => {
+                const isMe = m.senderId === currentUser?.id;
                 return (
-                  <div key={m.id} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
+                  <div key={m.id} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`} data-testid={`message-${m.id}`}>
                     <div className={`max-w-[80%] rounded-2xl px-4 py-2 text-sm ${
                       isMe 
                         ? 'bg-primary text-white rounded-br-none' 
@@ -113,11 +147,11 @@ export default function ActiveJobs() {
                     }`}>
                       {m.content}
                       <span className="text-[10px] opacity-50 block mt-1 text-right">
-                        {format(new Date(m.created_at), 'h:mm a')}
+                        {format(new Date(m.createdAt), 'h:mm a')}
                       </span>
                     </div>
                   </div>
-                )
+                );
               })}
             </div>
           </ScrollArea>
@@ -130,8 +164,9 @@ export default function ActiveJobs() {
               onChange={(e) => setMsgInput(e.target.value)}
               placeholder="Type a message..."
               className="bg-secondary/50 border-0 focus-visible:ring-1 focus-visible:ring-primary"
+              data-testid="input-message"
             />
-            <Button type="submit" size="icon" className="shrink-0">
+            <Button type="submit" size="icon" className="shrink-0" data-testid="button-send">
               <Send className="h-4 w-4" />
             </Button>
           </form>
